@@ -1,9 +1,13 @@
 package de.emgeem.daplayer.ui.control;
 
+import java.util.Random;
+
 import de.emgeem.daplayer.ui.painter.UiColors;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.effect.Effect;
+import javafx.scene.image.PixelWriter;
+import javafx.scene.image.WritableImage;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.ScrollEvent;
 import javafx.scene.paint.Color;
@@ -44,6 +48,8 @@ public class VolumeKnob extends Canvas {
     private final String text;
 
     private double knobAngle = 420;
+
+    private static WritableImage aluRing;
 
     public VolumeKnob(String text) {
         this.text = text;
@@ -96,6 +102,12 @@ public class VolumeKnob extends Canvas {
         double cx = getWidth() / 2.0;
         double cy = getHeight() / 2.0;
         gc.clearRect(0, 0, getWidth(), getHeight());
+        LinearGradient well = new LinearGradient(0, cy - OUTER / 2, 0, cy + OUTER / 2, false, CycleMethod.NO_CYCLE,
+            new Stop(0.0, Color.rgb(12, 12, 12)),
+            new Stop(1.0, Color.rgb(30, 30, 30))
+        );
+        gc.setFill(well);
+        gc.fillOval(cx - OUTER / 2 + 2, cy - OUTER / 2 + 2, OUTER - 4, OUTER - 4);
         Color ledColor = muted ? Color.web("#ff2500") : UiColors.getAccent();
 // obere Lichtkante
         gc.setStroke(Color.rgb(110, 110, 110, 0.20));
@@ -118,15 +130,8 @@ public class VolumeKnob extends Canvas {
         gc.setFill(Color.rgb(14, 14, 14));
         gc.fillOval(cx - LED_INNER / 2, cy - LED_INNER / 2, LED_INNER, LED_INNER);
 // 5. ALUMINIUMRING
-        LinearGradient aluGradient = new LinearGradient(0, cy - ALU_OUTER / 2, 0, cy + ALU_OUTER / 2, false, CycleMethod.NO_CYCLE, new Stop[] {
-                new Stop(0.00, Color.rgb(105, 105, 105)),
-                new Stop(0.18, Color.rgb(85, 85, 85)),
-                new Stop(0.50, Color.rgb(66, 66, 66)),
-                new Stop(0.82, Color.rgb(48, 48, 48)),
-                new Stop(1.00, Color.rgb(28, 28, 28))
-        });
-        gc.setFill(aluGradient);
-        gc.fillOval(cx - ALU_OUTER / 2, cy - ALU_OUTER / 2, ALU_OUTER, ALU_OUTER);
+        WritableImage ring = aluRing();
+        gc.drawImage(ring, cx - ring.getWidth() / 2, cy - ring.getHeight() / 2);
 // 6. INNERE AUSSPARUNG DES ALURINGS
         gc.setFill(Color.rgb(13, 13, 13));
         gc.fillOval(cx - ALU_INNER / 2, cy - ALU_INNER / 2, ALU_INNER, ALU_INNER);
@@ -195,4 +200,56 @@ public class VolumeKnob extends Canvas {
         } else {gc.fillText(knobText, cx, cy + BUTTON_FONT.getSize() * 0.35);}
         gc.setEffect(null);
     }
+
+    private static WritableImage aluRing() {
+        if (aluRing != null) {return aluRing;}
+
+        int size = (int) Math.ceil(ALU_OUTER) + 2;
+        double c = size / 2.0;
+        double outerR = ALU_OUTER / 2.0;
+        double innerR = ALU_INNER / 2.0;
+
+        // Licht von oben links (Winkel im Bildschirm-System)
+        double lightAngle = Math.toRadians(-135);
+
+        // Drehspuren: alle 0,25 px Radius eine zufällige Helligkeit
+        Random random = new Random(7);
+        double[] grooves = new double[(int) (outerR * 4) + 2];
+        for (int i = 0; i < grooves.length; i++) {
+            grooves[i] = (random.nextDouble() - 0.5) * 18;
+        }
+
+        WritableImage image = new WritableImage(size, size);
+        PixelWriter writer = image.getPixelWriter();
+        for (int py = 0; py < size; py++) {
+            for (int px = 0; px < size; px++) {
+                double dx = px + 0.5 - c;
+                double dy = py + 0.5 - c;
+                double r = Math.sqrt(dx * dx + dy * dy);
+
+                // Deckkraft mit weichen Kanten
+                double alpha = clamp01(outerR - r + 0.5) * clamp01(r - innerR + 0.5);
+                if (alpha <= 0) {
+                    writer.setArgb(px, py, 0);
+                    continue;
+                }
+
+                // zwei gegenüberliegende Lichtkeile
+                double angle = Math.atan2(dy, dx);
+                double sheen = Math.pow(Math.abs(Math.cos(angle - lightAngle)), 4);
+
+                double gray = 70 + sheen * 120;
+                gray += grooves[(int) (r * 4)];
+                // oben etwas heller als unten
+                gray -= dy / outerR * 15;
+
+                int g = (int) Math.max(0, Math.min(255, gray));
+                int a = (int) (alpha * 255);
+                writer.setArgb(px, py, (a << 24) | (g << 16) | (g << 8) | g);
+            }
+        }
+        aluRing = image;
+        return image;        
+    }
+    private static double clamp01(double v) {return Math.max(0, Math.min(1, v));}
 }

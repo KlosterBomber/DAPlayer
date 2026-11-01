@@ -5,6 +5,7 @@ import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.paint.Color;
 import javafx.scene.paint.CycleMethod;
+import javafx.scene.paint.LinearGradient;
 import javafx.scene.paint.RadialGradient;
 import javafx.scene.paint.Stop;
 import javafx.scene.text.Font;
@@ -55,7 +56,12 @@ public class RoundControlButton extends Canvas {
         double cy = getHeight() / 2.0;
 
         gc.clearRect(0, 0, getWidth(), getHeight());
-
+        LinearGradient well = new LinearGradient(0, cy - OUTER / 2, 0, cy + OUTER / 2, false, CycleMethod.NO_CYCLE,
+            new Stop(0.0, Color.rgb(12, 12, 12)),
+            new Stop(1.0, Color.rgb(30, 30, 30))
+        );
+        gc.setFill(well);
+        gc.fillOval(cx - OUTER / 2 + 2, cy - OUTER / 2 + 2, OUTER - 4, OUTER - 4);
         // ========================================================
         // 1. ÄUSSERE LICHTKANTE
         // ========================================================

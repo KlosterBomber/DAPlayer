@@ -1,13 +1,19 @@
 package de.emgeem.daplayer.ui.background;
 
+import java.util.Random;
+
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
+import javafx.scene.image.PixelWriter;
+import javafx.scene.image.WritableImage;
 import javafx.scene.paint.Color;
 import javafx.scene.paint.CycleMethod;
 import javafx.scene.paint.LinearGradient;
 import javafx.scene.paint.Stop;
 
 public class PlayerViewBackground extends Canvas {
+
+    private WritableImage brushTexture;
 
     public PlayerViewBackground(double width, double height) {
         super(width, height);
@@ -78,11 +84,37 @@ public class PlayerViewBackground extends Canvas {
     }
 
     private void drawBrushedMetal(GraphicsContext gc, double x, double y, double w, double h) {
-        gc.setLineWidth(1);
-        for (int i = 0; i < h; i++) {
-            double alpha = 0.015 + ((i * 37) % 100) / 100.0 * 0.03;
-            gc.setStroke(Color.color(1, 1, 1, alpha));
-            gc.strokeLine(x + 12, y + i, x + w - 12, y + i);
+        int tw = (int) Math.round(w - 24);
+        int th = (int) Math.round(h);
+        if (tw <= 0 || th <= 0) {return;}
+        gc.drawImage(brushTexture(tw, th), x + 12, y);
+    }
+    private WritableImage brushTexture(int w, int h) {
+        if (brushTexture != null && brushTexture.getWidth() == w && brushTexture.getHeight() == h) {return brushTexture;}
+        
+        Random random = new Random(42);
+        int radius = 50;
+        double strength = 0.9;
+        double maxAlpha = 0.06;
+        
+        WritableImage image = new WritableImage(w, h);
+        PixelWriter writer = image.getPixelWriter();
+        double[] noise = new double[w];
+
+        for (int py = 0; py < h; py++) {
+            for (int px = 0; px < w; px++) {noise[px] = random.nextDouble() - 0.5;}
+            double rowGain = 0.6 + random.nextDouble() * 0.8;
+            double sum = 0;
+            for (int k = -radius; k <= radius; k++) {sum += noise[Math.floorMod(k, w)];}
+            for (int px = 0; px < w; px++) {
+                double value = sum / (2 * radius + 1) * strength * rowGain;
+                sum += noise[Math.floorMod(px + radius + 1, w)] - noise[Math.floorMod(px - radius, w)];
+                int alpha = (int) (Math.min(maxAlpha, Math.abs(value)) * 255);
+                int gray = value > 0 ? 255 : 0;
+                writer.setArgb(px, py, (alpha << 24) | (gray << 16) | (gray << 8) | gray);
+            }
         }
+        brushTexture = image;
+        return image;
     }
 }

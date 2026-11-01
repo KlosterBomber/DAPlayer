@@ -14,6 +14,8 @@ public class Main extends Application {
 
     private DAPlayerView view;
 
+    private static final java.util.logging.Logger TAG_LOGGER = java.util.logging.Logger.getLogger("org.jaudiotagger");
+
     @Override
     public void start(Stage stage) {
 
@@ -22,7 +24,7 @@ public class Main extends Application {
         } catch (Throwable t) {
             System.err.println("FFmpeg nicht verfügbar - WMA/FLAC/OGG/M4A/Streams sind deaktiviert: " + t.getMessage());
         }
-        java.util.logging.Logger.getLogger("org.jaudiotagger").setLevel(java.util.logging.Level.WARNING);
+        TAG_LOGGER.setLevel(java.util.logging.Level.WARNING);
 
         view = new DAPlayerView();
 
@@ -31,10 +33,10 @@ public class Main extends Application {
 
         stage.initStyle(StageStyle.TRANSPARENT);
         stage.setTitle("DAPlayer");
-        var icon = Main.class.getResourceAsStream("/icons/DDPlayer_icon16.png");
-        if (icon != null) {stage.getIcons().add(new Image(icon));}
-        var logo = Main.class.getResourceAsStream("/img/DAP_logo_01.png");
-        if (logo != null) {stage.getIcons().add(new Image(logo));}
+        for (int size : new int[] {16, 32, 48, 256}) {
+            var icon = Main.class.getResourceAsStream("/icons/DAPlayer_" + size + ".png");
+            if (icon != null) {stage.getIcons().add(new Image(icon));}
+        }
         stage.setOnCloseRequest(e -> view.shutdown());
         stage.setScene(scene);
         stage.show();
