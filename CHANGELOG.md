@@ -2,6 +2,52 @@
 
 All notable changes to the DAPlayer project are documented in this file.
 
+## [0.5.0] - 2026-11-01
+
+Standalone Windows version with installer, new application icon and a
+reworked look of the player housing.
+
+### Added
+
+- Windows installer (`.msi`) with start menu entry, optional desktop
+  shortcut, selectable installation folder and uninstall via the Windows
+  settings; later versions update an existing installation
+- Portable version (`.zip`) that runs without installation
+- Both include their own Java runtime, so no installed Java is required
+- New application icon: the volume knob with a colour gradient
+  (orange, violet, blue, green) as a reference to the selectable accent
+  colour; sizes 16, 32, 48 and 256 px for window, taskbar and installer
+
+### Changed
+
+- The player background is now brushed metal (generated texture with
+  horizontal streaks) instead of regular pinstripes
+- The aluminium ring of the volume knob looks like turned metal
+  (concentric grooves and two light reflections)
+- The round buttons and the volume knob sit in opaque recesses; the
+  background no longer shows through around them
+
+### Fixed
+
+- The log level for jaudiotagger was lost after garbage collection, so
+  informational tag messages appeared on the console again
+
+### Technical
+
+- New start class `Launcher` (does not extend `Application`), required to
+  start JavaFX from the class path
+- Maven copies the application and all dependencies to `target/libs`
+  (`maven-jar-plugin`, `maven-dependency-plugin`)
+- Build with `-Djavacpp.platform=windows-x86_64` includes only the Windows
+  FFmpeg libraries
+- Packaging with `jpackage`: reduced runtime (selected modules, German and
+  English locale data only, compressed), about 89 MB instead of 160 MB;
+  native access enabled with `--enable-native-access=ALL-UNNAMED`
+- Build script `build-app.ps1` creates the app image and the installer
+  (installer requires WiX Toolset 3.14)
+
+---
+
 ## [0.4.2] - 2026-10-27
 
 Compilation support for the music library, Musepack and several fixes.
@@ -433,5 +479,5 @@ MAJOR.MINOR.PATCH
 The project is currently at:
 
 ```text
-0.4.2
+0.5.0
 ```
