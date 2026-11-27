@@ -63,7 +63,7 @@ public class LibraryStore {
 
     private void backupBrokenFile() {
         try {
-            Path backup = file.resolve(FILE_NAME + ".broken");
+            Path backup = file.resolveSibling(FILE_NAME + ".broken");
             Files.move(file, backup, StandardCopyOption.REPLACE_EXISTING);
             System.err.println("Defekte Datei gesichert als: " + backup);
         } catch (IOException e) {System.err.println("Sicherung fehlgeschlagen: " + e.getMessage());}

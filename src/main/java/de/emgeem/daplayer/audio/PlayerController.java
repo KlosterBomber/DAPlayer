@@ -22,7 +22,7 @@ public class PlayerController {
     private static final long RESTART_THRESHOLD_MILLIS = 3000;
 
     private final AudioEngine engine;
-    private final Playlist playlist;
+    private Playlist active;
     private final Consumer<Runnable> uiExecutor;
     private final List<Integer> shuffleOrder = new ArrayList<>();
     private final Random random;
@@ -42,7 +42,7 @@ public class PlayerController {
 
     public PlayerController(AudioEngine engine, Playlist playlist, Consumer<Runnable> uiExecutor, Random random) {
         this.engine = engine;
-        this.playlist = playlist;
+        this.active = playlist;
         this.uiExecutor = uiExecutor;
         this.random = random;
         engine.setTrackFinishedListener(track -> uiExecutor.accept(() -> onTrackFinished(track)));
@@ -54,7 +54,7 @@ public class PlayerController {
     // ============================================================
 
     public void play() {
-        Track track = playlist.getCurrentTrack();
+        Track track = active.getCurrentTrack();
         if (track == null) {
             setState(State.STOPPED);
             return;
@@ -64,13 +64,21 @@ public class PlayerController {
     }
 
     /** Spielt den Track an index (z. B. Doppelklick in der Playlist). */
-    public void playIndex(int index) {
-        if (index < 0 || index >= playlist.size()) {return;}
-        playlist.setCurrentIndex(index);
+    public void playIndex(Playlist list, int index) {
+        if (index < 0 || index >= list.size()) {return;}
+        if (list != active) {
+            engine.stop();
+            active = list;
+            shuffleOrder.clear();
+            shufflePosition = -1;
+        }
+        active.setCurrentIndex(index);
         if (shuffle) {syncShufflePosition();}
         notifyTrackChanged();
         play();
     }
+
+    public Playlist getActivePlaylist() {return active;}
 
     /** PLAY/PAUSE-Taster: Start, Pause oder Fortsetzen. */
     public void togglePlayPause() {
@@ -120,24 +128,29 @@ public class PlayerController {
                 shufflePosition--;
                 previousIndex = shuffleOrder.get(shufflePosition);
             } else {
-                previousIndex = playlist.getCurrentIndex();
+                previousIndex = active.getCurrentIndex();
             }
         } else {
-            previousIndex = playlist.getCurrentIndex() > 0 ? playlist.getCurrentIndex() - 1
-                          : (repeat ? playlist.size() - 1 : playlist.getCurrentIndex());
+            previousIndex = active.getCurrentIndex() > 0 ? active.getCurrentIndex() - 1
+                          : (repeat ? active.size() - 1 : active.getCurrentIndex());
         }
         if (previousIndex < 0) {return;}
         moveTo(previousIndex);
     }
 
     private void moveTo(int index) {
-        playlist.setCurrentIndex(index);
+        active.setCurrentIndex(index);
         notifyTrackChanged();
         play();
     }
 
     private void onTrackFinished(Track finished) {
         if (state == State.STOPPED) {return;}
+        if (finished.isStream()) {
+            engine.stop();
+            setState(State.STOPPED);
+            return;
+        }
         int nextIndex = advanceToNextIndex();
         if (nextIndex < 0) {
             engine.stop();
@@ -145,19 +158,19 @@ public class PlayerController {
             rewindAfterEnd();
             return;
         }
-        playlist.setCurrentIndex(nextIndex);
+        active.setCurrentIndex(nextIndex);
         notifyTrackChanged();
         play();
     }
 
     /** Nach dem Ende der Playlist: PLAY startet wieder von vorne bzw. mit einer neuen Zufallsrunde. */
     private void rewindAfterEnd() {
-        if (playlist.isEmpty()) {return;}
+        if (active.isEmpty()) {return;}
         if (shuffle) {
             createShuffleOrder(-1);
-            playlist.setCurrentIndex(shuffleOrder.get(0));
+            active.setCurrentIndex(shuffleOrder.get(0));
         } else {
-            playlist.setCurrentIndex(0);
+            active.setCurrentIndex(0);
         }
         notifyTrackChanged();
     }
@@ -173,7 +186,7 @@ public class PlayerController {
      * @return -1 am Ende der Playlist
      */
     private int advanceToNextIndex() {
-        if (playlist.isEmpty()) {return -1;}
+        if (active.isEmpty()) {return -1;}
         if (shuffle) {
             ensureShuffleOrder();
             if (shufflePosition + 1 < shuffleOrder.size()) {
@@ -181,14 +194,14 @@ public class PlayerController {
                 return shuffleOrder.get(shufflePosition);
             }
             if (!repeat) {return -1;}
-            if (playlist.size() == 1) {return playlist.getCurrentIndex();}
+            if (active.size() == 1) {return active.getCurrentIndex();}
             createShuffleOrder(-1);
             // nicht denselben Track direkt zweimal hintereinander
-            if (shuffleOrder.get(0) == playlist.getCurrentIndex()) {Collections.swap(shuffleOrder, 0, shuffleOrder.size() - 1);}
+            if (shuffleOrder.get(0) == active.getCurrentIndex()) {Collections.swap(shuffleOrder, 0, shuffleOrder.size() - 1);}
             shufflePosition = 0;
             return shuffleOrder.get(0);
         }
-        if (playlist.hasNextTrack()) {return playlist.getCurrentIndex() + 1;}
+        if (active.hasNextTrack()) {return active.getCurrentIndex() + 1;}
         return repeat ? 0 : -1;
     }
 
@@ -196,32 +209,41 @@ public class PlayerController {
     // PLAYLIST-ÄNDERUNGEN
     // ============================================================
 
-    /** Entfernt einen Track; läuft er gerade, wird die Wiedergabe gestoppt. */
-    public void removeTrack(int index) {
-        if (index < 0 || index >= playlist.size()) {return;}
-        boolean removingCurrent = index == playlist.getCurrentIndex();
+    /** Entfernt einen Eintrag; läuft er gerade, wird die Wiedergabe gestoppt. */
+    public void removeTrack(Playlist list, int index) {
+        if (index < 0 || index >= list.size()) {return;}
+        if (list != active) {
+            list.removeTrack(index);
+            return;
+        }
+        boolean removingCurrent = index == active.getCurrentIndex();
         if (removingCurrent && state != State.STOPPED) {stop();}
-        playlist.removeTrack(index);
+        active.removeTrack(index);
         shuffleOrder.clear();
         notifyTrackChanged();
     }
 
-    public void clearPlaylist() {
+    public void clearPlaylist(Playlist list) {
+        if (list != active) {
+            list.clear();
+            return;
+        }
         stop();
-        playlist.clear();
+        active.clear();
         shuffleOrder.clear();
         shufflePosition = -1;
         notifyTrackChanged();
     }
 
-    /** Muss nach dem Hinzufügen von Tracks aufgerufen werden. */
-    public void playlistChanged() {
-        if (shuffle && shuffleOrder.size() != playlist.size()) {
+    /** Muss nach dem Hinzufügen von Einträgen aufgerufen werden. */
+    public void playlistChanged(Playlist list) {
+        if (list != active) {return;}
+        if (shuffle && shuffleOrder.size() != active.size()) {
             // neue Tracks hinten zufällig einmischen, bereits gespielte Reihenfolge bleibt erhalten
             List<Integer> missing = new ArrayList<>();
-            for (int i = 0; i < playlist.size(); i++) {if (!shuffleOrder.contains(i)) {missing.add(i);}}
-            if (shuffleOrder.isEmpty() || shuffleOrder.stream().anyMatch(i -> i >= playlist.size())) {
-                createShuffleOrder(playlist.getCurrentIndex());
+            for (int i = 0; i < active.size(); i++) {if (!shuffleOrder.contains(i)) {missing.add(i);}}
+            if (shuffleOrder.isEmpty() || shuffleOrder.stream().anyMatch(i -> i >= active.size())) {
+                createShuffleOrder(active.getCurrentIndex());
             } else {
                 Collections.shuffle(missing, random);
                 shuffleOrder.addAll(missing);
@@ -244,7 +266,7 @@ public class PlayerController {
 
     public long getTotalDurationMillis() {
         if (state != State.STOPPED) {return engine.getTotalDurationMillis();}
-        Track track = playlist.getCurrentTrack();
+        Track track = active.getCurrentTrack();
         return track != null ? track.getDuration() : 0;
     }
 
@@ -300,7 +322,7 @@ public class PlayerController {
 
     public void setShuffle(boolean shuffle) {
         this.shuffle = shuffle;
-        if (shuffle) {createShuffleOrder(playlist.getCurrentIndex());}
+        if (shuffle) {createShuffleOrder(active.getCurrentIndex());}
         else {
             shuffleOrder.clear();
             shufflePosition = -1;
@@ -309,22 +331,22 @@ public class PlayerController {
     public boolean isShuffle() {return shuffle;}
 
     private void ensureShuffleOrder() {
-        if (shuffleOrder.size() != playlist.size()) {playlistChanged();}
-        if (shuffleOrder.size() != playlist.size()) {createShuffleOrder(playlist.getCurrentIndex());}
+        if (shuffleOrder.size() != active.size()) {playlistChanged(active);}
+        if (shuffleOrder.size() != active.size()) {createShuffleOrder(active.getCurrentIndex());}
         syncShufflePosition();
     }
 
     private void syncShufflePosition() {
-        int position = shuffleOrder.indexOf(playlist.getCurrentIndex());
+        int position = shuffleOrder.indexOf(active.getCurrentIndex());
         if (position >= 0) {shufflePosition = position;}
     }
 
     /** Neue Zufallsreihenfolge; first (falls >= 0) steht vorne. */
     private void createShuffleOrder(int first) {
         shuffleOrder.clear();
-        for (int i = 0; i < playlist.size(); i++) {shuffleOrder.add(i);}
+        for (int i = 0; i < active.size(); i++) {shuffleOrder.add(i);}
         Collections.shuffle(shuffleOrder, random);
-        if (first >= 0 && first < playlist.size()) {
+        if (first >= 0 && first < active.size()) {
             shuffleOrder.remove(Integer.valueOf(first));
             shuffleOrder.add(0, first);
         }

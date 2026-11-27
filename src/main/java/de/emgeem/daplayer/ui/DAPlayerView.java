@@ -139,7 +139,7 @@ public class DAPlayerView extends StackPane {
         display.getLibraryDisplay().setLibrary(library);
         display.getLibraryDisplay().setAddTracksAction(tracks -> {
             playlist.addTracks(tracks);
-            controller.playlistChanged();
+            controller.playlistChanged(playlist);
             display.setPlaylist(playlist);
         });
         audioEngine.setVisualizationListener(display.getVisualizationListener());
@@ -148,15 +148,15 @@ public class DAPlayerView extends StackPane {
         TrackListDisplay trackList = display.getTrackListDisplay();
         trackList.setPlayIndexAction(index -> {
             display.showError(null);
-            controller.playIndex(index);
+            controller.playIndex(playlist, index);
         });
         trackList.setRemoveIndexAction(index -> {
-            controller.removeTrack(index);
+            controller.removeTrack(playlist, index);
             display.setPlaylist(playlist);
         });
         trackList.setClearAction(() -> {
             loadGeneration++;
-            controller.clearPlaylist();
+            controller.clearPlaylist(playlist);
             trackList.setStatusText(null);
             display.setPlaylist(playlist);
         });
@@ -497,7 +497,7 @@ public class DAPlayerView extends StackPane {
         if (Track.isUrl(location) && !location.toLowerCase(Locale.ROOT).startsWith("file:")) {
             Track stream = decoderManager.readStream(location);
             playlist.addTrack(stream);
-            controller.playlistChanged();
+            controller.playlistChanged(playlist);
             display.setPlaylist(playlist);
             display.getTrackListDisplay().ensureVisible(playlist.size() - 1);
             return;
@@ -522,7 +522,7 @@ public class DAPlayerView extends StackPane {
                 success = true;
             } else if (db.hasUrl() && Track.isUrl(db.getUrl())) {
                 playlist.addTrack(decoderManager.readStream(db.getUrl()));
-                controller.playlistChanged();
+                controller.playlistChanged(playlist);
                 display.setPlaylist(playlist);
                 success = true;
             }
@@ -602,7 +602,7 @@ public class DAPlayerView extends StackPane {
                     Platform.runLater(() -> {
                         if (generation != loadGeneration) {return;}
                         playlist.addTracks(publish);
-                        controller.playlistChanged();
+                        controller.playlistChanged(playlist);
                         trackList.setPlaylist(playlist);
                         trackList.setStatusText(progress < total ? "LOADING " + progress + "/" + total : null);
                         display.setPlaylist(playlist);
@@ -671,7 +671,7 @@ public class DAPlayerView extends StackPane {
         try {
             List<String> entries = playlistManager.readEntries(file);
             loadGeneration++;
-            controller.clearPlaylist();
+            controller.clearPlaylist(playlist);
             display.setPlaylist(playlist);
             addEntriesAsync(entries, null);
         } catch (IOException e) {
