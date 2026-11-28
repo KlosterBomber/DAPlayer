@@ -19,6 +19,7 @@ public class TrackInfoDisplay extends DisplayMode {
     private static final double LINE_HEIGHT = 28;
     private static final double FIRST_LINE_Y = 60;
     private static final double BAR_BASELINE = FIRST_LINE_Y + 10 * LINE_HEIGHT + 25;
+    private static final double BACK_X = 895, BACK_Y = 310, BACK_W = 160, BACK_H = 30;
     /** Fortschritt wird höchstens in diesem Raster neu gezeichnet. */
     private static final long REDRAW_STEP_MILLIS = 100;
 
@@ -31,6 +32,8 @@ public class TrackInfoDisplay extends DisplayMode {
     private BooleanSupplier seekableSupplier = () -> true;
     private LongConsumer seekAction;
     private Runnable browseChangedAction;
+    private Runnable backAction;
+    private boolean backPressed;
 
     private long currentPosition;
     private long totalDuration;
@@ -48,8 +51,23 @@ public class TrackInfoDisplay extends DisplayMode {
             if (browseChangedAction != null) {browseChangedAction.run();}
             draw();
         });
-        canvas.setOnMousePressed(e -> seekFromMouse(e.getX(), e.getY()));
-        canvas.setOnMouseDragged(e -> seekFromMouse(e.getX(), e.getY()));
+        canvas.setOnMousePressed(e -> {
+            if (isOnBackButton(e.getX(), e.getY())) {
+                backPressed = true;
+                draw();
+                return;
+            }
+            seekFromMouse(e.getX(), e.getY());
+        });
+        canvas.setOnMouseDragged(e -> {
+            if (!backPressed) {seekFromMouse(e.getX(), e.getY());}
+        });
+        canvas.setOnMouseReleased(e -> {
+            if (!backPressed) {return;}
+            backPressed = false;
+            draw();
+            if (isOnBackButton(e.getX(), e.getY()) && backAction != null) {backAction.run();}
+        });
         artworkManager = new ArtworkManager();
     }
 
@@ -92,6 +110,7 @@ public class TrackInfoDisplay extends DisplayMode {
         if (track == null) {
             gc.fillText("NO TRACK SELECTED", 50, FIRST_LINE_Y);
             drawError(gc, h);
+            drawBackButton(gc);
             gc.setEffect(null);
             return;
         }
@@ -151,6 +170,7 @@ public class TrackInfoDisplay extends DisplayMode {
             gc.setEffect(null);
             gc.drawImage(artwork, drawX, drawY, drawWidth, drawHeight);
         }
+        drawBackButton(gc);
         gc.setEffect(null);
     }
 
@@ -162,6 +182,16 @@ public class TrackInfoDisplay extends DisplayMode {
         gc.setEffect(UiColors.displayGlow());
         gc.setFill(UiColors.accentLight());
     }
+
+    private void drawBackButton(GraphicsContext gc) {
+        SettingsDisplay.drawSubmenuButton(gc, displayFont, BACK_X, BACK_Y, BACK_W, BACK_H, "PLAYLIST", backPressed);
+    }
+
+    private boolean isOnBackButton(double x, double y) {
+        return x >= BACK_X && x <= BACK_X + BACK_W && y >= BACK_Y && y <= BACK_Y + BACK_H;
+    }
+
+    public void setBackAction(Runnable action) {this.backAction = action;}
 
     @Override
     public void setPlaylist(Playlist playlist) {this.playlist = playlist; draw();}

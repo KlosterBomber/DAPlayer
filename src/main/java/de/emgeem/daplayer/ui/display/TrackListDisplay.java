@@ -33,9 +33,9 @@ public class TrackListDisplay extends DisplayMode {
         {30, 140}, {180, 140}, {330, 140}, {480, 140}, {630, 140}, {818, 150}, {978, 150}
     };
     private static final String[] BUTTON_TEXT = {
-        "ADD FILE", "ADD FOLDER", "ADD LOCATION", "CLEAR", "REMOVE", "SAVE PLAYLIST", "LOAD PLAYLIST"
+        "ADD FILE", "ADD FOLDER", "TRACKINFO", "CLEAR", "REMOVE", "SAVE PLAYLIST", "LOAD PLAYLIST"
     };
-    private static final int BTN_ADD_FILE = 0, BTN_ADD_FOLDER = 1, BTN_ADD_LOCATION = 2, BTN_CLEAR = 3,
+    private static final int BTN_ADD_FILE = 0, BTN_ADD_FOLDER = 1, BTN_TRACKINFO = 2, BTN_CLEAR = 3,
                              BTN_REMOVE = 4, BTN_SAVE = 5, BTN_LOAD = 6;
 
     private final Canvas canvas;
@@ -45,7 +45,7 @@ public class TrackListDisplay extends DisplayMode {
     private final Runnable savePlaylistAction;
     private final Runnable loadPlaylistAction;
 
-    private Runnable addLocationAction;
+    private Runnable trackInfoAction;
     private Runnable clearAction;
     private IntConsumer playIndexAction;
     private IntConsumer removeIndexAction;
@@ -121,7 +121,7 @@ public class TrackListDisplay extends DisplayMode {
             switch (button) {
                 case BTN_ADD_FILE -> run(addFileAction);
                 case BTN_ADD_FOLDER -> run(addFolderAction);
-                case BTN_ADD_LOCATION -> run(addLocationAction);
+                case BTN_TRACKINFO -> run(trackInfoAction);
                 case BTN_CLEAR -> {
                     run(clearAction);
                     selectedIndex = -1;
@@ -342,7 +342,7 @@ public class TrackListDisplay extends DisplayMode {
         draw();
     }
 
-    public void setAddLocationAction(Runnable action) {this.addLocationAction = action;}
+    public void setTrackInfoAction(Runnable action) {this.trackInfoAction = action;}
     public void setClearAction(Runnable action) {this.clearAction = action;}
     public void setPlayIndexAction(IntConsumer action) {this.playIndexAction = action;}
     public void setRemoveIndexAction(IntConsumer action) {this.removeIndexAction = action;}

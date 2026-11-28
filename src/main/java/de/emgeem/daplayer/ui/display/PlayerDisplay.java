@@ -25,6 +25,7 @@ public class PlayerDisplay extends StackPane {
     private final StartDisplay startDisplay;
     private final TrackListDisplay trackListDisplay;
     private final TrackInfoDisplay trackInfoDisplay;
+    private final RadioDisplay radioDisplay;
     private final LibraryDisplay libraryDisplay;
     private final SettingsDisplay settingsDisplay;
     private final VisualsDisplay visualsDisplay;
@@ -51,12 +52,13 @@ public class PlayerDisplay extends StackPane {
         trackListDisplay = new TrackListDisplay(displayFont, addFileAction, addFolderAction, savePlaylistAction, loadPlaylistAction);
         trackInfoDisplay = new TrackInfoDisplay(displayFont);
         trackInfoDisplay.setSeekAction(seekAction);
+        radioDisplay = new RadioDisplay(displayFont, displayFontMed);
         libraryDisplay = new LibraryDisplay(displayFont, displayFontMed);
         settingsDisplay = new SettingsDisplay(displayFont, displayFontSmall, audioDeviceManager, this::redraw);
         visualsDisplay = new VisualsDisplay(displayFont);
         equalizerDisplay = new EqualizerDisplay(displayFont, equalizer);
 
-        displays = List.of(startDisplay, trackListDisplay, trackInfoDisplay, libraryDisplay, settingsDisplay, visualsDisplay, equalizerDisplay);
+        displays = List.of(startDisplay, trackListDisplay, trackInfoDisplay, radioDisplay, libraryDisplay, settingsDisplay, visualsDisplay, equalizerDisplay);
         for (DisplayMode display : displays) {
             display.prefWidthProperty().bind(widthProperty());
             display.prefHeightProperty().bind(heightProperty());
@@ -118,12 +120,14 @@ public class PlayerDisplay extends StackPane {
 
     public void showTrackList() {show(trackListDisplay, "PLAYLIST");}
     public void showTrackInfo() {show(trackInfoDisplay, "TRACKINFO");}
+    public void showRadio() {show(radioDisplay, "RADIO");}
     public void showLibrary() {show(libraryDisplay, "LIBRARY");}
     public void showSettings() {show(settingsDisplay, "SETTINGS");}
     public void showVisuals() {show(visualsDisplay, "VISUALS");}
     public void showEqualizer() {show(equalizerDisplay, "EQUALIZER");}
 
     public boolean isTrackListVisible() {return currentDisplay == trackListDisplay;}
+    public boolean isRadioVisible() {return currentDisplay == radioDisplay;}
     public boolean isLibraryVisible() {return currentDisplay == libraryDisplay;}
 
     public void setPlaylist(Playlist playlist) {
@@ -139,12 +143,14 @@ public class PlayerDisplay extends StackPane {
     public void updateCurrentTrack() {
         trackListDisplay.updateCurrentTrack();
         trackInfoDisplay.draw();
+        radioDisplay.draw();
     }
 
     public void showError(String message) {trackInfoDisplay.setErrorText(message);}
 
     public TrackListDisplay getTrackListDisplay() {return trackListDisplay;}
     public TrackInfoDisplay getTrackInfoDisplay() {return trackInfoDisplay;}
+    public RadioDisplay getRadioDisplay() {return radioDisplay;}
     public LibraryDisplay getLibraryDisplay() {return libraryDisplay;}
     public SettingsDisplay getSettingsDisplay() {return settingsDisplay;}
     public VisualsDisplay getVisualsDisplay() {return visualsDisplay;}

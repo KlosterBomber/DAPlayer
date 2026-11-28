@@ -24,8 +24,11 @@ import de.emgeem.daplayer.library.LibraryScanner;
 import de.emgeem.daplayer.library.LibraryStore;
 import de.emgeem.daplayer.library.MediaLibrary;
 import de.emgeem.daplayer.model.Playlist;
+import de.emgeem.daplayer.model.RadioStation;
 import de.emgeem.daplayer.model.Track;
 import de.emgeem.daplayer.playlist.PlaylistManager;
+import de.emgeem.daplayer.radio.RadioStations;
+import de.emgeem.daplayer.radio.StationStore;
 import de.emgeem.daplayer.ui.background.PlayerPanel;
 import de.emgeem.daplayer.ui.background.PlayerViewBackground;
 import de.emgeem.daplayer.ui.control.MenuButton;
@@ -34,6 +37,7 @@ import de.emgeem.daplayer.ui.control.PlayModeButton;
 import de.emgeem.daplayer.ui.control.RoundControlButton;
 import de.emgeem.daplayer.ui.control.VolumeKnob;
 import de.emgeem.daplayer.ui.display.PlayerDisplay;
+import de.emgeem.daplayer.ui.display.RadioDisplay;
 import de.emgeem.daplayer.ui.display.TrackListDisplay;
 import javafx.animation.AnimationTimer;
 import javafx.application.Platform;
@@ -77,6 +81,7 @@ public class DAPlayerView extends StackPane {
     private final PlayerDisplay display;
     private final AudioDeviceManager audioDeviceManager = new AudioDeviceManager();
     private final PlaylistManager playlistManager = new PlaylistManager();
+    private final RadioStations radio = new RadioStations(new StationStore());
     private final MediaLibrary library = new MediaLibrary(new LibraryStore(), new LibraryScanner(decoderManager));
     private final ExecutorService loader = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "DAPlayer-Loader");
@@ -94,7 +99,7 @@ public class DAPlayerView extends StackPane {
     private final VolumeKnob volumeKnob;
     private final OffButton offButton;
     private final MenuButton playlistButton;
-    private final MenuButton trackinfoButton;
+    private final MenuButton radioButton;
     private final MenuButton libraryButton;
     private final MenuButton settingsButton;
     private final MenuButton visualsButton;
@@ -160,14 +165,30 @@ public class DAPlayerView extends StackPane {
             trackList.setStatusText(null);
             display.setPlaylist(playlist);
         });
-        trackList.setAddLocationAction(this::addLocation);
+        trackList.setTrackInfoAction(display::showTrackInfo);
         trackList.setPlayingSupplier(controller::isPlaying);
+        display.getTrackInfoDisplay().setBackAction(display::showTrackList);
         display.getTrackInfoDisplay().setPlayingTrackSupplier(controller::getPlayingTrack);
         display.getTrackInfoDisplay().setSeekableSupplier(controller::isSeekable);
         display.getTrackInfoDisplay().setBrowseChangedAction(trackList::updateCurrentTrack);
         display.getSettingsDisplay().setDeviceChangedAction(controller::restartOnNewDevice);
 
-    // CONTROL AREA
+        RadioDisplay radioDisplay = display.getRadioDisplay();
+        radioDisplay.setRadio(radio);
+        radioDisplay.setPlayAction(index -> {
+            display.showError(null);
+            controller.playIndex(radio.getPlaylist(), index);
+        });
+        radioDisplay.setPlayingIndexSupplier(() -> controller.isPlaying() && controller.getActivePlaylist() == radio.getPlaylist() ? radio.getPlaylist().getCurrentIndex() : -1);
+        radioDisplay.setAddAction(this::addStation);
+        radioDisplay.setRenameAction(this::renameStation);
+        radioDisplay.setRemoveAction(index -> {
+            controller.removeTrack(radio.getPlaylist(), index);
+            radio.remove(index);
+            radioDisplay.refresh();
+        });
+
+        // CONTROL AREA
         StackPane controlArea = new StackPane();
         controlArea.setPrefHeight(CONTROL_AREA_HEIGHT);
         controlArea.setMaxHeight(CONTROL_AREA_HEIGHT);
@@ -211,17 +232,17 @@ public class DAPlayerView extends StackPane {
 
 // MENU BUTTONS
 
-        playlistButton = new MenuButton("PLAYLIST", 150, 40, MenuButton.Shape.CENTER);
+        playlistButton = new MenuButton("PLAYBACK", 150, 40, MenuButton.Shape.CENTER);
         playlistButton.setOnMouseClicked(e -> display.showTrackList());
         StackPane.setAlignment(playlistButton, Pos.TOP_LEFT);
         playlistButton.setTranslateX(25);
         playlistButton.setTranslateY(425);
 
-        trackinfoButton = new MenuButton("TRACKINFO", 150, 40, MenuButton.Shape.CENTER);
-        trackinfoButton.setOnMouseClicked(e -> display.showTrackInfo());
-        StackPane.setAlignment(trackinfoButton, Pos.TOP_LEFT);
-        trackinfoButton.setTranslateX(175);
-        trackinfoButton.setTranslateY(425);
+        radioButton = new MenuButton("RADIO", 150, 40, MenuButton.Shape.CENTER);
+        radioButton.setOnMouseClicked(e -> display.showRadio());
+        StackPane.setAlignment(radioButton, Pos.TOP_LEFT);
+        radioButton.setTranslateX(175);
+        radioButton.setTranslateY(425);
 
         libraryButton = new MenuButton("LIBRARY", 150, 40, MenuButton.Shape.RIGHT);
         libraryButton.setOnMouseClicked(e -> display.showLibrary());
@@ -292,7 +313,7 @@ public class DAPlayerView extends StackPane {
                 controlArea,
 
                 playlistButton,
-                trackinfoButton,
+                radioButton,
                 libraryButton,
 
                 settingsButton,
@@ -324,8 +345,15 @@ public class DAPlayerView extends StackPane {
     // ============================================================
 
     private void togglePlayPause() {
-        if (playlist.isEmpty()) {return;}
         PlayerController.State before = controller.getState();
+        // Gestoppt in der Playlist-Ansicht: immer aus der Playlist starten
+        if (before == PlayerController.State.STOPPED && display.isTrackListVisible()) {
+            if (playlist.isEmpty()) {return;}
+            display.showError(null);
+            controller.playIndex(playlist, Math.max(0, playlist.getCurrentIndex()));
+            return;
+        }
+        if (controller.getActivePlaylist().isEmpty()) {return;}
         if (before == PlayerController.State.STOPPED) {display.showError(null);}
         controller.togglePlayPause();
         if (before == PlayerController.State.STOPPED && controller.getState() == PlayerController.State.PLAYING
@@ -398,6 +426,7 @@ public class DAPlayerView extends StackPane {
     }
 
     private boolean handleKey(KeyEvent e) {
+        if (display.isRadioVisible() && display.getRadioDisplay().handleKey(e)) {return true;}
         if (display.isLibraryVisible() && display.getLibraryDisplay().handleKey(e)) {return true;}
         KeyCode code = e.getCode();
         boolean ctrl = e.isShortcutDown();
@@ -405,7 +434,7 @@ public class DAPlayerView extends StackPane {
         if (ctrl) {
             switch (code) {
                 case O -> {if (e.isShiftDown()) {openFolder();} else {openFiles();}}
-                case L -> addLocation();
+                case L -> {display.showRadio(); addStation();}
                 case S -> savePlaylist();
                 case Q -> shutdown();
                 default -> {return false;}
@@ -442,11 +471,12 @@ public class DAPlayerView extends StackPane {
             case H -> toggleShuffle();
             case R -> toggleRepeat();
             case DIGIT1, NUMPAD1 -> display.showTrackList();
-            case DIGIT2, NUMPAD2 -> display.showTrackInfo();
+            case DIGIT2, NUMPAD2 -> display.showRadio();
             case DIGIT3, NUMPAD3 -> display.showLibrary();
             case DIGIT4, NUMPAD4 -> display.showSettings();
             case DIGIT5, NUMPAD5 -> display.showVisuals();
             case DIGIT6, NUMPAD6 -> display.showEqualizer();
+            case I -> display.showTrackInfo();
             default -> {return false;}
         }
         return true;
@@ -506,6 +536,44 @@ public class DAPlayerView extends StackPane {
         if (file.isDirectory()) {addFilesFromFolderAsync(List.of(file));}
         else if (file.isFile()) {addDroppedFiles(List.of(file));}
         else {display.showError("Location not found: " + location);}
+    }
+
+    private void addStation() {
+        RadioDisplay radioDisplay = display.getRadioDisplay();
+        Optional<String> address = askText("Add Station", "Stream address (http/https)", "Address:", "");
+        if (address.isEmpty()) {return;}
+        String url = address.get().strip();
+        if (!Track.isUrl(url)) {
+            radioDisplay.showMessage("NOT A VALID ADDRESS");
+            return;
+        }
+        if (radio.indexOfUrl(url) >= 0) {
+            radioDisplay.showMessage("STATION ALREADY SAVED");
+            return;
+        }
+        String name = askText("Add Station", "Name of the station (optional)", "Name:", "").orElse("");
+        radio.add(new RadioStation(name.strip(), url));
+        radioDisplay.selectLast();
+        radioDisplay.showMessage("ADDED: " + radio.getStations().get(radio.size() - 1).getDisplayName());
+    }
+
+    private void renameStation(int index) {
+        RadioStation station = radio.getStations().get(index);
+        String current = station.getName() != null ? station.getName() : "";
+        askText("Rename Station", station.getUrl(), "Name:", current).ifPresent(name -> {
+            radio.rename(index, name.strip());
+            display.getRadioDisplay().refresh();
+        });  
+    }
+
+    /** Einfacher Texteingabe-Dialog; leere Eingabe oder Abbrechen = leer. */
+    private Optional<String> askText(String title, String header, String label, String value) {
+        TextInputDialog dialog = new TextInputDialog(value);
+        dialog.setTitle(title);
+        dialog.setHeaderText(header);
+        dialog.setContentText(label);
+        if (getScene() != null) {dialog.initOwner(getScene().getWindow());}
+        return dialog.showAndWait().filter(text -> !text.isBlank());
     }
 
     private void installDragAndDrop() {
@@ -615,8 +683,8 @@ public class DAPlayerView extends StackPane {
     }
 
     private void setActiveDisplay(String display) {
-        playlistButton.setActive("PLAYLIST".equals(display));
-        trackinfoButton.setActive("TRACKINFO".equals(display));
+        playlistButton.setActive("PLAYLIST".equals(display) || "TRACKINFO".equals(display));
+        radioButton.setActive("RADIO".equals(display));
         libraryButton.setActive("LIBRARY".equals(display));
 
         settingsButton.setActive("SETTINGS".equals(display));
@@ -635,7 +703,7 @@ public class DAPlayerView extends StackPane {
         shuffleButton.draw();
         repeatButton.draw();
         playlistButton.draw();
-        trackinfoButton.draw();
+        radioButton.draw();
         libraryButton.draw();
         settingsButton.draw();
         visualsButton.draw();
