@@ -1,8 +1,13 @@
 package de.emgeem.daplayer.decoder;
 
 import java.io.File;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 import javax.sound.sampled.AudioFormat;
@@ -23,8 +28,10 @@ import org.bytedeco.ffmpeg.global.avutil;
 import org.bytedeco.ffmpeg.global.swresample;
 import org.bytedeco.ffmpeg.swresample.SwrContext;
 import org.bytedeco.javacpp.BytePointer;
+import org.bytedeco.javacpp.Pointer;
 import org.bytedeco.javacpp.PointerPointer;
 
+import de.emgeem.daplayer.model.StreamInfo;
 import de.emgeem.daplayer.model.Track;
 
 /**
@@ -430,6 +437,75 @@ public class FfmpegDecoder implements AudioDecoder {
         boolean wasStream = stream;
         close();
         openInternal(loc, wasStream);
+    }
+
+    // SENDER-INFOS ++++++++++==========++++++++++
+    @Override 
+    public StreamInfo readStreamInfo() {
+        if (!stream || formatContext == null || formatContext.pb() == null) {return null;}
+        Map<String, String> headers = parseHeaders(readOption("icy_metadata_headers"));
+        String nowPlaying = parseStreamTitle(readOption("icy_metadata_packet"));
+        return new StreamInfo(headers.get("icy-name"),
+                              headers.get("icy-genre"),
+                              headers.get("icy-description"),
+                              parseBitRate(headers.get("icy-br")),
+                              nowPlaying);
+    }
+
+    /** Liest eine Text-Option des Netzwerk-Eingangs; null, wenn es sie nicht gibt. */
+    private String readOption(String name) {
+        // leerer Zeiger; av_opt_get trägt die Adresse des Ergebnisses ein
+        BytePointer value = new BytePointer((Pointer) null);
+        int result = avutil.av_opt_get(formatContext.pb(), name, avutil.AV_OPT_SEARCH_CHILDREN, value);
+        if (result < 0 || value.isNull()) {return null;}
+        try {
+            return decodeText(value.getStringBytes());
+        } finally {
+            avutil.av_free(value);
+        }
+    }
+
+    /** Sender schicken UTF-8 oder Latin-1; erst UTF-8 versuchen, sonst Latin-1. */
+    private static String decodeText(byte[] bytes) {
+        try {
+            return StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString();
+        } catch (CharacterCodingException e) {
+            return new String(bytes, StandardCharsets.ISO_8859_1);
+        }
+    }
+
+    /** "icy-name: Antenne\nicy-genre: Pop\n" -> {icy-name=Antenne, icy-genre=Pop} */
+    private static Map<String, String> parseHeaders(String text) { 
+        Map<String, String> map = new HashMap<>();
+        if (text == null) {return map;}
+        for (String line : text.split("\n")) {
+            int colon = line.indexOf(':');
+            if (colon <= 0) {continue;}
+            String value = line.substring(colon + 1).trim();
+            if (!value.isEmpty()) {map.put(line.substring(0, colon).trim().toLowerCase(Locale.ROOT), value);}
+        }
+        return map;
+    }
+
+    /** "StreamTitle='Queen - Bohemian Rhapsody';StreamUrl='';" -> "Queen - Bohemian Rhapsody" */
+    private static String parseStreamTitle(String packet) {
+        if (packet == null) {return null;}
+        String marker = "StreamTitle='";
+        int start = packet.indexOf(marker);
+        if (start < 0) {return null;}
+        start += marker.length();
+        int end = packet.indexOf("';", start);
+        if (end < 0) {end = packet.lastIndexOf('\'');}
+        if (end <= start) {return null;}
+        String title = packet.substring(start, end).trim();
+        return title.isEmpty() ? null : title;
+    }
+
+    /** "128" oder "128,128" -> 128; sonst 0 */
+    private static int parseBitRate(String value) {
+        if (value == null) {return 0;}
+        try {return Integer.parseInt(value.split(",")[0].trim());}
+        catch (NumberFormatException e) {return 0;}
     }
 
     @Override

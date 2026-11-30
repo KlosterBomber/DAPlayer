@@ -13,6 +13,7 @@ import javax.sound.sampled.SourceDataLine;
 
 import de.emgeem.daplayer.decoder.AudioDecoder;
 import de.emgeem.daplayer.decoder.DecoderManager;
+import de.emgeem.daplayer.model.StreamInfo;
 import de.emgeem.daplayer.model.Track;
 
 /**
@@ -33,6 +34,7 @@ public class AudioEngine {
     private volatile Consumer<Track> trackFinishedListener;
     private volatile BiConsumer<Track, Exception> errorListener;
     private volatile VisualizationListener visualizationListener;
+    private volatile BiConsumer<Track, StreamInfo> streamInfoListener;
 
     private volatile float volume = 1.0f;
     private volatile boolean muted = false;
@@ -50,6 +52,8 @@ public class AudioEngine {
     /** Wird aus dem Wiedergabe-Thread aufgerufen, wenn ein Track nicht abgespielt werden kann. */
     public void setErrorListener(BiConsumer<Track, Exception> listener) {this.errorListener = listener;}
     public void setVisualizationListener(VisualizationListener listener) {this.visualizationListener = listener;}
+    /** Wird aus dem Wiedergabe-Thread aufgerufen, wenn sich die Sender-Infos ändern. */
+    public void setStreamInfoListener(BiConsumer<Track, StreamInfo> listener) {this.streamInfoListener = listener;}
 
     public void play(Track track) {play(track, 0);}
 
@@ -167,6 +171,8 @@ public class AudioEngine {
         private int frameSize;
         private FloatControl gainControl;
         private volatile float softwareGain = 1f;
+        private long nextInfoCheck;
+        private StreamInfo lastInfo;
 
         Session(Track track, long startMillis) {
             this.track = track;
@@ -246,6 +252,7 @@ public class AudioEngine {
                         break;
                     }
                     if (read == 0) {continue;}
+                    checkStreamInfo(decoder);
                     equalizer.process(buffer, read, format);
                     VisualizationListener vis = visualizationListener;
                     if (vis != null) {vis.onAudioData(createVisualizationData(buffer, read, format));}
@@ -285,6 +292,19 @@ public class AudioEngine {
                 Consumer<Track> listener = trackFinishedListener;
                 if (notify && listener != null) {listener.accept(track);}
             }
+        }
+
+        /** Fragt höchstens einmal pro Sekunde nach und meldet nur Änderungen. */
+        private void checkStreamInfo(AudioDecoder decoder) {
+            if (!track.isStream()) {return;}
+            long now = System.currentTimeMillis();
+            if (now < nextInfoCheck) {return;}
+            nextInfoCheck = now + 1000;
+            StreamInfo info = decoder.readStreamInfo();
+            if (info == null || info.equals(lastInfo)) {return;}
+            lastInfo = info;
+            BiConsumer<Track, StreamInfo> listener = streamInfoListener;
+            if (listener != null && session == this) {listener.accept(track, info);}
         }
     }
 

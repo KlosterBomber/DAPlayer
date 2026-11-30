@@ -4,6 +4,7 @@ import java.io.File;
 
 import javax.sound.sampled.AudioFormat;
 
+import de.emgeem.daplayer.model.StreamInfo;
 import de.emgeem.daplayer.model.Track;
 
 /**
@@ -31,4 +32,7 @@ public interface AudioDecoder {
 
     /** false für Live-Streams ohne Seek-Möglichkeit. */
     default boolean isSeekable() {return true;}
+
+    /** Aktuelle Sender-Infos (nur bei Streams); null, wenn nichts verfügbar ist. */
+    default StreamInfo readStreamInfo() {return null;}
 }

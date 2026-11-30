@@ -8,6 +8,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 import de.emgeem.daplayer.model.Playlist;
+import de.emgeem.daplayer.model.StreamInfo;
 import de.emgeem.daplayer.model.Track;
 
 /**
@@ -35,6 +36,7 @@ public class PlayerController {
     private boolean repeat = false;
     private boolean shuffle = false;
     private int shufflePosition = -1;
+    private StreamInfo streamInfo;
 
     public PlayerController(AudioEngine engine, Playlist playlist) {
         this(engine, playlist, javafx.application.Platform::runLater, new Random());
@@ -47,6 +49,7 @@ public class PlayerController {
         this.random = random;
         engine.setTrackFinishedListener(track -> uiExecutor.accept(() -> onTrackFinished(track)));
         engine.setErrorListener((track, error) -> uiExecutor.accept(() -> onTrackError(track, error)));
+        engine.setStreamInfoListener((track, info) -> uiExecutor.accept(() -> onStreamInfo(track, info)));
     }
 
     // ============================================================
@@ -59,6 +62,7 @@ public class PlayerController {
             setState(State.STOPPED);
             return;
         }
+        streamInfo = null;
         engine.play(track);
         setState(State.PLAYING);
     }
@@ -352,4 +356,15 @@ public class PlayerController {
         }
         shufflePosition = shuffleOrder.isEmpty() ? -1 : 0;
     }
+
+    private void onStreamInfo(Track track, StreamInfo info) {
+        // Meldung eines Senders, der inzwischen nicht mehr läuft
+        if (track != engine.getCurrentTrack()) {return;}
+        streamInfo = info;
+        System.out.println("STREAM: " + info); // TEST
+        notifyTrackChanged();
+    }
+
+    /** Sender-Infos des laufenden Streams oder null. */
+    public StreamInfo getStreamInfo() {return state == State.STOPPED ? null : streamInfo;}
 }

@@ -25,6 +25,7 @@ import de.emgeem.daplayer.library.LibraryStore;
 import de.emgeem.daplayer.library.MediaLibrary;
 import de.emgeem.daplayer.model.Playlist;
 import de.emgeem.daplayer.model.RadioStation;
+import de.emgeem.daplayer.model.StreamInfo;
 import de.emgeem.daplayer.model.Track;
 import de.emgeem.daplayer.playlist.PlaylistManager;
 import de.emgeem.daplayer.radio.RadioStations;
@@ -187,6 +188,8 @@ public class DAPlayerView extends StackPane {
             radio.remove(index);
             radioDisplay.refresh();
         });
+        radioDisplay.setStreamInfoSupplier(controller::getStreamInfo);
+        radioDisplay.setRunningSupplier(controller::isPlaying);
 
         // CONTROL AREA
         StackPane controlArea = new StackPane();
@@ -226,7 +229,10 @@ public class DAPlayerView extends StackPane {
         volumeKnob.setMuteListener(m -> audioEngine.setMuted(m));
 
         controller.setStateListener(this::updateTransportButtons);
-        controller.setTrackChangedListener(display::updateCurrentTrack);
+        controller.setTrackChangedListener(() -> {
+            fillStationName();
+            display.updateCurrentTrack();
+        });
         controller.setErrorListener((track, message) -> display.showError(track.getDisplayTitle() + " - " + message));
 
 
@@ -352,6 +358,15 @@ public class DAPlayerView extends StackPane {
             display.showError(null);
             controller.playIndex(playlist, Math.max(0, playlist.getCurrentIndex()));
             return;
+        }
+        // Gestoppt in der Radio-Ansicht: den ausgewählten Sender starten
+        if (before == PlayerController.State.STOPPED && display.isRadioVisible()) {
+            int index = display.getRadioDisplay().getSelectedIndex();
+            if (index >= 0) {
+                display.showError(null);
+                controller.playIndex(radio.getPlaylist(), index);
+                return;
+            }
         }
         if (controller.getActivePlaylist().isEmpty()) {return;}
         if (before == PlayerController.State.STOPPED) {display.showError(null);}
@@ -555,6 +570,17 @@ public class DAPlayerView extends StackPane {
         radio.add(new RadioStation(name.strip(), url));
         radioDisplay.selectLast();
         radioDisplay.showMessage("ADDED: " + radio.getStations().get(radio.size() - 1).getDisplayName());
+    }
+
+    /** Ein Sender ohne eigenen Namen übernimmt den Namen, den er selbst mitschickt. */
+    private void fillStationName() {
+        StreamInfo info = controller.getStreamInfo();
+        if (info == null || info.name() == null) {return;}
+        if (controller.getActivePlaylist() != radio.getPlaylist()) {return;}
+        int index = radio.getPlaylist().getCurrentIndex();
+        if (index < 0 || index >= radio.size()) {return;}
+        String current = radio.getStations().get(index).getName();
+        if (current == null || current.isBlank()) {radio.rename(index, info.name());}
     }
 
     private void renameStation(int index) {
