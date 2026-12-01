@@ -1,6 +1,9 @@
 package de.emgeem.daplayer.ui.display;
 
+import java.io.File;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
 import java.util.function.IntSupplier;
@@ -61,6 +64,7 @@ public class RadioDisplay extends DisplayMode {
     private final Font bandFont;
     private final PauseTransition messageTimer = new PauseTransition(Duration.seconds(4));
     private final Image placeholderLogo = loadPlaceholder();
+    private final Map<String, Image> logoCache = new HashMap<>();
 
     private RadioStations radio;
     private Runnable addAction;
@@ -284,7 +288,17 @@ public class RadioDisplay extends DisplayMode {
         gc.setEffect(null);
         gc.setStroke(UiColors.accentLight().deriveColor(0, 1, 1, 0.3));
         gc.strokeRect(LOGO_X + 0.5, LOGO_Y + 0.5, LOGO_SIZE - 1, LOGO_SIZE - 1);
-        if (placeholderLogo != null) {
+        Image logo = selected >= 0 && selected < count() ? logoFor(radio.getStations().get(selected)) : null;
+        boolean ready = logo != null && !logo.isError() && logo.getProgress() >= 1.0;
+        if (ready) {
+            // ins Feld einpassen, Seitenverhältnis bleibt erhalten
+            double inset = 10;
+            double box = LOGO_SIZE - 2 * inset;
+            double scale = Math.min(box / logo.getWidth(), box / logo.getHeight());
+            double w = logo.getWidth() * scale;
+            double h = logo.getHeight() * scale;
+            gc.drawImage(logo, LOGO_X + inset + (box - w) / 2, LOGO_Y + inset + (box - h) / 2, w, h);
+        } else if (placeholderLogo != null) {
             double inset = 30;
             gc.setGlobalAlpha(0.25);
             gc.drawImage(placeholderLogo, LOGO_X + inset, LOGO_Y + inset, LOGO_SIZE - 2 * inset, LOGO_SIZE - 2 * inset);
@@ -460,4 +474,17 @@ public class RadioDisplay extends DisplayMode {
     public void setPlayingIndexSupplier(IntSupplier supplier) {this.playingIndexSupplier = supplier;}
     public void setRunningSupplier(BooleanSupplier supplier) {this.runningSupplier = supplier;}
     public void setStreamInfoSupplier(Supplier<StreamInfo> supplier) {this.streamInfoSupplier = supplier;}
+
+    /** Lädt das Logo einmal im Hintergrund und merkt es sich. */
+    private Image logoFor(RadioStation station) {
+        File file = radio.getLogoFile(station);
+        if (file == null) {return null;}
+        return logoCache.computeIfAbsent(file.getPath(), path -> {
+            Image image = new Image(file.toURI().toString(), true);
+            image.progressProperty().addListener((obs, oldValue, newValue) -> {
+                if (newValue.doubleValue() >= 1.0) {draw();}
+            });
+            return image;
+        });
+    }
 }

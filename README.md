@@ -3,8 +3,9 @@
 
 DAPlayer is a JavaFX-based desktop audio player for playing and managing
 WAV, MP3, FLAC, OGG, Opus, M4A/AAC, AIFF, WMA, APE, WavPack and Musepack files as well
-as network streams (internet radio). A built-in music library keeps track of
-all songs in your music folders and makes them searchable.
+as internet radio. A built-in music library keeps track of all songs in your
+music folders and makes them searchable, and a radio with its own station list
+shows what is playing right now.
 
 The project is developed as a native desktop application and is intended
 to run locally without SaaS dependencies.
@@ -14,13 +15,17 @@ of a hi-fi component; no standard JavaFX controls are used inside the player.
 
 ## Version
 
-Current version: **0.5.0**
+Current version: **0.6.0**
 
 ## Screenshots
 
 | Playlist | Track information |
 |---|---|
 | ![Playlist](docs/screenshots/playlist.png) | ![Track information](docs/screenshots/trackinfo.png) |
+
+| Radio | Radio stations |
+|---|---|
+| ![Radio](docs/screenshots/radio.png) | ![Radio stations](docs/screenshots/radio-stations.png) |
 
 | Music library | Color settings |
 |---|---|
@@ -41,7 +46,7 @@ Ready-to-use Windows versions are available on the
 - **Portable** (`DAPlayer-x.y.z-portable.zip`): unpack anywhere and start
   `DAPlayer.exe`. No installation or administrator rights required.
 
-Settings, playlists and the music library are stored in
+Settings, playlists, radio stations and the music library are stored in
 `%APPDATA%\emgeem\DAPlayer` and are kept when DAPlayer is updated or
 uninstalled.
 
@@ -87,11 +92,25 @@ uninstalled.
 - Tracks without album tag are grouped by folder name
 - Sorting according to German collation rules
 
+### Radio
+
+- RADIO display with a large station name band and the information the
+  station sends: **NOW PLAYING**, genre, bitrate and station info
+- Station logos are looked up automatically in the
+  [Radio Browser](https://www.radio-browser.info/) directory and stored
+  locally; without a logo the DAPlayer icon is shown
+- **STATIONS** view: add, rename and remove stations; duplicate addresses are
+  rejected
+- A station without a name takes the name the station sends
+- While something is playing, a click in STATIONS switches the station
+  immediately; when stopped, a click only selects and PLAY starts it
+- UP / DOWN, NEXT / PREV switch stations like a tuner dial
+- PAUSE on a live stream stops it; PLAY reconnects without delay
+
 ### Playlist
 
 - File chooser
 - Folder-based file selection (recursive, sorted, loaded in the background)
-- ADD LOCATION: add a URL, file or folder by typing it
 - Drag & drop of files, folders, playlists and URLs
 - Double-click / ENTER plays a track, REMOVE / DELETE removes it
 - Save and load playlists (`.daplist`, `.m3u`, `.m3u8`)
@@ -105,6 +124,8 @@ uninstalled.
 
 ### Track Information
 
+- Opened with the **TRACKINFO** button in the playlist or the key `I`;
+  **PLAYLIST** returns to the list
 - Track metadata display
 - Album artwork display
 - Track list
@@ -130,16 +151,17 @@ uninstalled.
 | B / PAGE UP | Previous track (restarts the track after 3 s) |
 | LEFT / RIGHT | Seek -5 / +5 s (with SHIFT: 30 s); in LIBRARY: switch column |
 | + / - | Volume |
-| UP / DOWN | Volume (in PLAYLIST and LIBRARY: move selection) |
-| ENTER | Play selected track (PLAYLIST) / add to playlist (LIBRARY) |
-| DELETE | Remove selected track (PLAYLIST) / remove selected folder (LIBRARY / FOLDERS) |
-| ESC | Clear search / leave FOLDERS (LIBRARY) |
+| UP / DOWN | Volume (in PLAYLIST and LIBRARY: move selection; in RADIO: switch station) |
+| ENTER | Play selected track (PLAYLIST) / add to playlist (LIBRARY) / play station (RADIO) |
+| DELETE | Remove selected track (PLAYLIST) / folder (LIBRARY / FOLDERS) / station (RADIO / STATIONS) |
+| ESC | Clear search / leave FOLDERS (LIBRARY) / leave STATIONS (RADIO) |
 | M | Mute |
 | H / R | Shuffle / Repeat |
-| 1 – 6 | Playlist / Trackinfo / Library / Settings / Visuals / Equalizer |
+| 1 – 6 | Playback / Radio / Library / Settings / Visuals / Equalizer |
+| I | Track information |
 | CTRL+F | Search in the library (LIBRARY) |
 | CTRL+O / CTRL+SHIFT+O | Add files / add folder |
-| CTRL+L | Add location (URL) |
+| CTRL+L | Add radio station |
 | CTRL+S / CTRL+Q | Save playlist / quit |
 
 While the library search field has the focus, all keys are used for typing.
@@ -201,6 +223,7 @@ The player uses a custom JavaFX interface with:
 - Track list display
 - Track information display
 - Music library display
+- Radio display
 - Settings display
 - Equalizer display
 - Visuals display
@@ -228,6 +251,12 @@ and via Java Preferences (volume, shuffle, repeat, accent color, equalizer).
 The library (folders and track data) is stored as `library.json` in the
 settings directory. It is saved atomically via a temporary file; if the file
 is damaged, it is kept as `library.json.broken` and an empty library is used.
+
+### Radio
+
+The station list is stored as `stations.json` in the settings directory, saved
+the same way as the library. Station logos are kept in the `logos` folder next
+to it; each station is looked up only once.
 
 ### Audio Device
 
@@ -281,13 +310,14 @@ Supported functionality includes:
 
 DAPlayer is built using:
 
-- Java 21
+- Java 24
 - JavaFX 24.0.2
 - Maven
 - JAudioTagger 3.0.1
 - JLayer 1.0.1
 - FFmpeg 8.1.2 via JavaCPP
 - Gson 2.11.0
+- Java `HttpClient` and the [Radio Browser](https://www.radio-browser.info/) API (station logos)
 - jpackage / WiX Toolset 3.14 (standalone version and Windows installer)
 
 ## Project Structure
@@ -300,15 +330,16 @@ src/main/java/de/emgeem/daplayer/
 ├── decoder/      AudioDecoder, DecoderManager, WavDecoder, Mp3Decoder,
 │                 FfmpegDecoder, TagReader
 ├── library/      LibraryStore, LibraryScanner, MediaLibrary
-├── model/        Playlist, Track, LibraryEntry
+├── model/        Playlist, Track, LibraryEntry, RadioStation, StreamInfo
 ├── playlist/     PlaylistManager
+├── radio/        StationStore, RadioStations, LogoFinder
 ├── util/         AppPaths
 └── ui/           DAPlayerView, KeyBindings
     ├── background/  PlayerPanel, PlayerViewBackground
     ├── control/     MenuButton, OffButton, PlayModeButton, RoundControlButton, VolumeKnob
     ├── painter/     UiColors
     └── display/     PlayerDisplay, StartDisplay, TrackListDisplay, TrackInfoDisplay,
-                     LibraryDisplay, SettingsDisplay, AudioDeviceSettings,
+                     LibraryDisplay, RadioDisplay, SettingsDisplay, AudioDeviceSettings,
                      AccentColorSettings, KeyControlsSettings, EqualizerDisplay,
                      VisualsDisplay, ArtworkManager
         └── visual/  SpectrumVisualization, WaveformVisualization, VuVisualization, VectorScope
@@ -328,7 +359,7 @@ docs/screenshots/
 
 ## Prerequisites
 
-- Java JDK 21 or higher (JDK 24 or higher recommended for packaging)
+- Java JDK 24 or higher (JavaFX 24 requires at least Java 22)
 - Maven 3.9.x or higher
 - Optional, for the Windows installer: WiX Toolset 3.14
 
@@ -384,12 +415,23 @@ This builds the app image in `target\dist\DAPlayer` and the installer in
 4. Click **BACK** (or press ESC) and browse by artist and album,
    or search with **CTRL+F**
 
+## Getting Started with the Radio
+
+1. Open **RADIO** (menu button or key `2`)
+2. Click **STATIONS**, then **ADD STATION** and enter the stream address
+   (http/https); the name is optional
+3. Double-click the station to play it; the RADIO view shows what is playing
+4. The station logo appears after a few seconds if Radio Browser knows it
+
+Tip: many stations list direct stream addresses on their website, often under
+"Webradio" or "Stream URLs".
+
 ## Current Development Status
 
-Version **0.5.0** currently provides:
+Version **0.6.0** currently provides:
 
 - WAV, MP3, FLAC, OGG, Opus, M4A, AIFF, WMA, APE, WavPack, Musepack playback
-- Network streams
+- Internet radio with station list, now playing information and station logos
 - Music library with folder management, background scan, search and
   compilation support
 - Windows installer and portable version with bundled Java runtime
@@ -444,3 +486,9 @@ Third-party components keep their own licenses:
   - Saira Stencil
 - Maven dependencies (JavaFX, JAudioTagger, FFmpeg via JavaCPP, Gson):
   see their respective projects
+
+## Credits
+
+Station logos are provided by the community directory
+[Radio Browser](https://www.radio-browser.info/). The logos remain the
+property of the respective radio stations.

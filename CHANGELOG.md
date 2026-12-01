@@ -2,6 +2,67 @@
 
 All notable changes to the DAPlayer project are documented in this file.
 
+## [0.6.0] - 2026-12-01
+
+Internet radio as a separate area of the player, with station information
+and logos, and a reorganised menu.
+
+### Added
+
+#### Radio
+
+- New **RADIO** view: large station name band, NOW PLAYING, genre, bitrate
+  and station info, read from the ICY metadata of the stream
+- **STATIONS** sub view: add, rename and remove stations; double-click or
+  ENTER plays a station, ESC or BACK returns to the RADIO view
+- Stations are saved in `stations.json` in the settings directory
+- Duplicate stream addresses are rejected
+- A station without a name takes the name the station sends (`icy-name`)
+- Station logos are looked up automatically in the Radio Browser directory,
+  once per station, and stored in the `logos` folder; without a logo the
+  DAPlayer icon is shown
+- While something is playing, a single click in STATIONS switches the
+  station and returns to the RADIO view; when stopped, a click only selects
+- UP / DOWN switch stations like a tuner dial
+
+#### Playback
+
+- **TRACKINFO** button in the playlist, **PLAYLIST** button in TRACKINFO
+- Key `I` opens TRACKINFO
+
+### Changed
+
+- Menu buttons: **PLAYBACK** (playlist and track info), **RADIO**, **LIBRARY**,
+  SETTINGS, VISUALS, EQUALIZER
+- Number keys: 1 Playback, 2 Radio, 3 Library, 4 Settings, 5 Visuals,
+  6 Equalizer
+- **ADD LOCATION** was removed from the playlist; **CTRL+L** now adds a radio
+  station. Streams in saved playlists and dropped URLs still work
+- PAUSE on a live stream stops it; PLAY reconnects without delay
+- PLAY in the playlist view always starts the playlist, PLAY in the radio
+  view starts the selected station
+- Requires Java 24 or higher (JavaFX 24 needs at least Java 22)
+
+### Fixed
+
+- A damaged `library.json` was not backed up as `.broken` (wrong path)
+- When a stream connection broke, playback jumped to the next entry; it
+  now stops
+
+### Technical
+
+- `PlayerController` plays from an exchangeable active list (playlist or
+  station list)
+- New record `StreamInfo`; `AudioDecoder.readStreamInfo()` as a default
+  method; `FfmpegDecoder` reads `icy_metadata_headers` and
+  `icy_metadata_packet` via `av_opt_get` (UTF-8 with Latin-1 fallback)
+- New classes `RadioStation`, `StationStore`, `RadioStations`, `LogoFinder`,
+  `RadioDisplay`
+- `LogoFinder` uses `java.net.http.HttpClient` with several Radio Browser
+  servers; the runtime module `java.net.http` was added to the package
+
+---
+
 ## [0.5.0] - 2026-11-01
 
 Standalone Windows version with installer, new application icon and a
@@ -479,5 +540,5 @@ MAJOR.MINOR.PATCH
 The project is currently at:
 
 ```text
-0.5.0
+0.6.0
 ```

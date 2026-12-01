@@ -6,9 +6,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.prefs.Preferences;
@@ -28,6 +30,7 @@ import de.emgeem.daplayer.model.RadioStation;
 import de.emgeem.daplayer.model.StreamInfo;
 import de.emgeem.daplayer.model.Track;
 import de.emgeem.daplayer.playlist.PlaylistManager;
+import de.emgeem.daplayer.radio.LogoFinder;
 import de.emgeem.daplayer.radio.RadioStations;
 import de.emgeem.daplayer.radio.StationStore;
 import de.emgeem.daplayer.ui.background.PlayerPanel;
@@ -89,6 +92,14 @@ public class DAPlayerView extends StackPane {
         t.setDaemon(true);
         return t;
     });
+    private final LogoFinder logoFinder = new LogoFinder();
+    private final ExecutorService logoLoader = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "DAPlayer-Logo");
+        t.setDaemon(true);
+        return t;
+    });
+    // Adressen, für die gerade gesucht wird
+    private final Set<String> pendingLogos = new HashSet<>();
     /** Wird bei CLEAR/LOAD erhöht, damit laufende Ladevorgänge verworfen werden. */
     private volatile int loadGeneration;
 
@@ -231,6 +242,7 @@ public class DAPlayerView extends StackPane {
         controller.setStateListener(this::updateTransportButtons);
         controller.setTrackChangedListener(() -> {
             fillStationName();
+            requestLogo();
             display.updateCurrentTrack();
         });
         controller.setErrorListener((track, message) -> display.showError(track.getDisplayTitle() + " - " + message));
@@ -809,6 +821,7 @@ public class DAPlayerView extends StackPane {
             progressTimer.stop();
             loadGeneration++;
             loader.shutdownNow();
+            logoLoader.shutdownNow();
             controller.stop();
         } finally {
             Platform.exit();
@@ -824,5 +837,31 @@ public class DAPlayerView extends StackPane {
 
     private void rememberDirectory(File dir) {
         if (dir != null) {prefs.put(PREF_LAST_DIRECTORY, dir.getAbsolutePath());}
+    }
+
+    /** Sucht einmalig im Hintergrund ein Logo für den laufenden Sender. */
+    private void requestLogo() {
+        StreamInfo info = controller.getStreamInfo();
+        if (info == null || controller.getActivePlaylist() != radio.getPlaylist()) {return;}
+        int index = radio.getPlaylist().getCurrentIndex();
+        if (index < 0 || index >= radio.size()) {return;}
+        RadioStation station = radio.getStations().get(index);
+        String url = station.getUrl();
+        if (station.isLogoChecked() || !pendingLogos.add(url)) {return;}
+
+        String name = station.getDisplayName();
+        String icyName = info.name();
+        logoLoader.submit(() -> {
+            byte[] logo = logoFinder.findLogo(name, url);
+            if (logo == null && icyName != null && !icyName.equalsIgnoreCase(name)) {
+                logo = logoFinder.findLogo(icyName, url);
+            }
+            byte[] result = logo;
+            Platform.runLater(() -> {
+                pendingLogos.remove(url);
+                radio.storeLogo(url, result);
+                display.getRadioDisplay().draw();
+            });
+        });
     }
 }

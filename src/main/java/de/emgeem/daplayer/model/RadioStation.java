@@ -5,6 +5,8 @@ public class RadioStation {
     private String name;
     private String url;
     private String genre;
+    private String logo;
+    private boolean logoChecked;
 
     public RadioStation() {}
 
@@ -37,5 +39,15 @@ public class RadioStation {
     }
     public void setGenre(String genre) {
         this.genre = genre;
+    }
+    public String getLogo() {
+        return logo;
+    }
+    public boolean isLogoChecked() {
+        return logoChecked;
+    }
+    public void setLogo(String logo) {
+        this.logo = logo;
+        this.logoChecked = true;
     }
 }
